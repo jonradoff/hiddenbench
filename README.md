@@ -138,9 +138,23 @@ Edit `config.yaml` to customize the benchmark. See `config.example.yaml` for det
 
 ## Creating Custom Tasks
 
+You can create your own Hidden Profile tasks to evaluate LLMs on domain-specific scenarios, test particular reasoning patterns, or extend the benchmark with additional challenges. Custom tasks are placed in the `tasks/` directory and can be used:
+
+- **Alongside official tasks**: Set `use_official_data: true` and `use_custom_tasks: true` in config.yaml
+- **Instead of official tasks**: Use `hiddenbench run --custom-only` or set `use_official_data: false`
+- **Mixed runs**: Use CLI flags like `--official-only` or `--custom-only` to control which tasks run
+
+### Designing Effective Hidden Profile Tasks
+
+A good Hidden Profile task should:
+1. Have a **clear correct answer** that requires integrating information from multiple agents
+2. Distribute **hidden information** such that no single agent can determine the correct answer alone
+3. Include some **shared information** that all agents know (to establish common ground)
+4. Have **plausible distractor options** that might seem correct with incomplete information
+
 ### Official Format (recommended)
 
-Compatible with HuggingFace data format:
+Compatible with HuggingFace data format. Hidden information is automatically distributed across agents:
 
 ```json
 {
@@ -182,11 +196,19 @@ Pre-divided information per agent:
 }
 ```
 
-Use the CLI to create tasks interactively:
+### Creating Tasks
 
+**Interactive CLI** (guided creation):
 ```bash
 hiddenbench create-task --output tasks/my_task.json
 ```
+
+**Manual creation**: Create a JSON file in the `tasks/` directory following either format above.
+
+**Validation tips**:
+- Run `hiddenbench tasks --verbose` to verify your task loads correctly
+- Test with `hiddenbench run --custom-only` to run only your custom tasks
+- Check that agents with partial information tend to choose wrong answers (the Hidden Profile effect)
 
 ## CLI Commands
 
