@@ -1,0 +1,35 @@
+{
+  "id": "product_001",
+  "name": "Product Launch Strategy Decision",
+  "description": "Your company is preparing to launch a new smartphone. The leadership team needs to decide on the launch strategy. The options are: Premium Launch (high price, exclusive retail partners, limited initial supply), Mass Market Launch (competitive pricing, wide distribution, large initial inventory), or Phased Launch (start in select markets, iterate based on feedback, then expand). Based on market research and competitive analysis, which strategy should you recommend?",
+  "options": ["Premium Launch", "Mass Market Launch", "Phased Launch"],
+  "correct_answer": "Phased Launch",
+  "shared_info": [
+    {"content": "The smartphone market is highly competitive with slim profit margins", "is_shared": true},
+    {"content": "Your brand has strong recognition among tech enthusiasts", "is_shared": true},
+    {"content": "Premium Launch strategy has worked well for Apple in the past", "is_shared": true},
+    {"content": "Mass Market Launch requires significant upfront inventory investment", "is_shared": true}
+  ],
+  "unshared_info": [
+    [
+      {"content": "Focus groups revealed that the phone's unique AI features need more real-world testing", "is_shared": false},
+      {"content": "Early user testing in Japan showed unexpected software issues that were quickly fixed", "is_shared": false},
+      {"content": "Competitors are preparing similar products for Q3 launch, but details are unclear", "is_shared": false}
+    ],
+    [
+      {"content": "Manufacturing partners can scale production 3x within 6 weeks if demand is validated", "is_shared": false},
+      {"content": "Premium pricing strategy showed only 20% purchase intent in market research", "is_shared": false},
+      {"content": "Regional markets have very different feature preferences that could inform product variants", "is_shared": false}
+    ],
+    [
+      {"content": "Supply chain analysis shows 15% risk of component shortages for mass production", "is_shared": false},
+      {"content": "Beta testers reported that firmware updates dramatically improved battery life", "is_shared": false},
+      {"content": "Customer support infrastructure is not ready for a simultaneous global launch", "is_shared": false}
+    ]
+  ],
+  "metadata": {
+    "category": "business_strategy",
+    "difficulty": "hard",
+    "source": "synthetic"
+  }
+}

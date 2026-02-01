@@ -1,0 +1,35 @@
+{
+  "id": "invest_001",
+  "name": "Startup Investment Decision",
+  "description": "Your venture capital firm is deciding which startup to invest in. You have reviewed three companies: TechFlow (a SaaS platform), GreenEnergy (a clean energy company), and MedAI (a healthcare AI startup). You need to recommend which company deserves the investment based on the information gathered from different due diligence teams.",
+  "options": ["TechFlow", "GreenEnergy", "MedAI"],
+  "correct_answer": "MedAI",
+  "shared_info": [
+    {"content": "TechFlow has the most polished pitch deck and marketing materials", "is_shared": true},
+    {"content": "GreenEnergy is in a sector that's receiving increased government funding", "is_shared": true},
+    {"content": "MedAI's founders are first-time entrepreneurs", "is_shared": true},
+    {"content": "TechFlow already has 50 paying customers", "is_shared": true}
+  ],
+  "unshared_info": [
+    [
+      {"content": "MedAI has a provisional patent on a breakthrough diagnostic algorithm", "is_shared": false},
+      {"content": "MedAI's technology has been validated in clinical trials with 95% accuracy", "is_shared": false},
+      {"content": "TechFlow's customer churn rate is 40% annually, well above industry average", "is_shared": false}
+    ],
+    [
+      {"content": "MedAI has a letter of intent from a major hospital network worth $5M", "is_shared": false},
+      {"content": "GreenEnergy's core technology was recently made obsolete by a competitor's patent", "is_shared": false},
+      {"content": "MedAI's founders previously worked at Google Health and have deep domain expertise", "is_shared": false}
+    ],
+    [
+      {"content": "MedAI has already been approached by two pharmaceutical companies for partnerships", "is_shared": false},
+      {"content": "TechFlow's technical debt is significant and would require major refactoring", "is_shared": false},
+      {"content": "MedAI's unit economics show a path to profitability within 18 months", "is_shared": false}
+    ]
+  ],
+  "metadata": {
+    "category": "investment",
+    "difficulty": "medium",
+    "source": "synthetic"
+  }
+}

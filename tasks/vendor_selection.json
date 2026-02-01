@@ -1,0 +1,35 @@
+{
+  "id": "vendor_001",
+  "name": "Cloud Vendor Selection",
+  "description": "Your company needs to select a cloud infrastructure vendor for a critical system migration. Three vendors have submitted proposals: CloudFirst (established player, premium pricing), NimbusTech (mid-tier, competitive pricing), and SkyScale (newer entrant, aggressive pricing). Different technical teams have evaluated various aspects. Which vendor should you select?",
+  "options": ["CloudFirst", "NimbusTech", "SkyScale"],
+  "correct_answer": "NimbusTech",
+  "shared_info": [
+    {"content": "CloudFirst is the market leader used by Fortune 500 companies", "is_shared": true},
+    {"content": "SkyScale offers 40% lower pricing than competitors", "is_shared": true},
+    {"content": "NimbusTech has less brand recognition than CloudFirst", "is_shared": true},
+    {"content": "All vendors claim 99.9% uptime SLA", "is_shared": true}
+  ],
+  "unshared_info": [
+    [
+      {"content": "NimbusTech's actual uptime over the past year was 99.99%, best among all three vendors", "is_shared": false},
+      {"content": "NimbusTech provides dedicated 24/7 support with 15-minute response time guarantee", "is_shared": false},
+      {"content": "SkyScale has had three major security incidents in the past 18 months", "is_shared": false}
+    ],
+    [
+      {"content": "NimbusTech's APIs are compatible with our existing codebase, requiring minimal migration effort", "is_shared": false},
+      {"content": "CloudFirst's support tickets average 4 hours response time according to user reviews", "is_shared": false},
+      {"content": "NimbusTech recently passed SOC 2 Type II certification, meeting our compliance requirements", "is_shared": false}
+    ],
+    [
+      {"content": "NimbusTech offers a migration assistance program that saves an estimated 200 engineering hours", "is_shared": false},
+      {"content": "SkyScale's low pricing is achieved by oversubscription, causing performance issues during peak times", "is_shared": false},
+      {"content": "NimbusTech's total cost of ownership is 25% lower than CloudFirst when including support and tooling", "is_shared": false}
+    ]
+  ],
+  "metadata": {
+    "category": "technology_procurement",
+    "difficulty": "medium",
+    "source": "synthetic"
+  }
+}

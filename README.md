@@ -1,0 +1,315 @@
+# HiddenBench
+
+A benchmark for evaluating collective reasoning in multi-agent LLM systems, based on the Hidden Profile paradigm from social psychology.
+
+## Overview
+
+HiddenBench assesses whether groups of language models can successfully integrate distributed information when each agent holds asymmetric knowledge pieces. The benchmark is based on the research paper ["HiddenBench: Evaluating Collective Reasoning in Multi-Agent LLM Systems"](https://arxiv.org/html/2505.11556v2).
+
+### Key Concepts
+
+- **Hidden Profile**: A decision-making scenario where information is distributed such that no single agent can determine the correct answer alone
+- **Shared Information**: Facts available to all agents
+- **Unshared Information**: Unique facts given only to specific agents
+- **Collective Reasoning**: The ability of agents to pool their knowledge through discussion
+
+### Evaluation Protocol
+
+1. **Pre-discussion Phase**: Each agent makes a decision based only on their individual information
+2. **Discussion Phase**: Agents exchange messages over multiple rounds
+3. **Post-discussion Phase**: Each agent makes a final decision after the discussion
+4. **Full Profile Baseline**: Each agent receives ALL information to establish an upper bound
+
+## Installation
+
+```bash
+# Clone the repository
+git clone https://github.com/your-org/hiddenbench.git
+cd hiddenbench
+
+# Install the package
+pip install -e .
+
+# For local Llama support (optional)
+pip install -e ".[local]"
+
+# For development
+pip install -e ".[dev]"
+```
+
+## Quick Start
+
+### 1. Download Official HiddenBench Data
+
+The official benchmark contains 65 tasks from the HuggingFace dataset:
+
+```bash
+# Create data directory and download
+mkdir -p data/hiddenbench_official
+curl -L -o data/hiddenbench_official/benchmark.json \
+  https://huggingface.co/datasets/YuxuanLi1225/HiddenBench/resolve/main/benchmark.json
+```
+
+### 2. Configure API Keys
+
+```bash
+# Copy the example configuration
+cp config.example.yaml config.yaml
+
+# Edit config.yaml and add your API keys
+```
+
+### 3. Verify Tasks
+
+```bash
+# Check that tasks are loaded correctly
+hiddenbench tasks
+
+# Show detailed task list
+hiddenbench tasks --verbose
+```
+
+### 4. Run the Benchmark
+
+```bash
+# Run with default settings (all 65 official tasks)
+hiddenbench run
+
+# Run with specific provider
+hiddenbench run --provider openai --model gpt-4o
+
+# Run only official tasks
+hiddenbench run --official-only
+
+# Run only your custom tasks
+hiddenbench run --custom-only
+
+# Run with custom options
+hiddenbench run --agents 3 --rounds 15 --verbose
+```
+
+### 5. View Results
+
+Reports are saved to the `reports/` directory in both JSON and Markdown formats.
+
+## Data Sources
+
+HiddenBench supports two data sources:
+
+### Official HiddenBench Data (65 tasks)
+
+Downloaded from HuggingFace: [YuxuanLi1225/HiddenBench](https://huggingface.co/datasets/YuxuanLi1225/HiddenBench)
+
+- Stored in `data/hiddenbench_official/benchmark.json`
+- Includes tasks from psychology studies and auto-generated scenarios
+- Uses the official format with `shared_information` and `hidden_information` fields
+
+### Custom Tasks
+
+Create your own tasks in the `tasks/` directory using either:
+- **Official format**: Compatible with HuggingFace data
+- **Custom format**: Pre-divided information per agent
+
+## Configuration
+
+Edit `config.yaml` to customize the benchmark. See `config.example.yaml` for detailed documentation.
+
+### Provider Options
+
+| Provider | Description | API Key Required |
+|----------|-------------|------------------|
+| `anthropic` | Claude models (Claude 3 Opus, Sonnet, Haiku) | Yes |
+| `openai` | GPT models (GPT-4o, GPT-4, GPT-3.5) | Yes |
+| `grok` | xAI Grok models | Yes |
+| `local` | Local Llama models via llama-cpp-python | No (model file required) |
+
+### Benchmark Settings
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `num_agents` | 3 | Number of agents in each scenario |
+| `num_rounds` | 15 | Number of discussion rounds |
+| `temperature` | 0.7 | LLM sampling temperature |
+| `run_full_profile` | true | Run Full Profile baseline |
+| `data_dir` | `./data/hiddenbench_official` | Path to official data |
+| `tasks_dir` | `./tasks` | Path to custom tasks |
+| `use_official_data` | true | Include official 65 tasks |
+| `use_custom_tasks` | true | Include custom tasks |
+
+## Creating Custom Tasks
+
+### Official Format (recommended)
+
+Compatible with HuggingFace data format:
+
+```json
+{
+  "id": 1,
+  "name": "my_scenario",
+  "description": "Scenario description for agents...",
+  "shared_information": [
+    "Fact known by all agents"
+  ],
+  "hidden_information": [
+    "Hidden fact 1",
+    "Hidden fact 2",
+    "Hidden fact 3"
+  ],
+  "possible_answers": ["Option A", "Option B", "Option C"],
+  "correct_answer": "Option B"
+}
+```
+
+### Custom Format
+
+Pre-divided information per agent:
+
+```json
+{
+  "id": "example_001",
+  "name": "Example Decision Task",
+  "description": "Scenario description for agents...",
+  "options": ["Option A", "Option B", "Option C"],
+  "correct_answer": "Option B",
+  "shared_info": [
+    {"content": "Fact known by all agents", "is_shared": true}
+  ],
+  "unshared_info": [
+    [{"content": "Fact only Agent 1 knows", "is_shared": false}],
+    [{"content": "Fact only Agent 2 knows", "is_shared": false}],
+    [{"content": "Fact only Agent 3 knows", "is_shared": false}]
+  ]
+}
+```
+
+Use the CLI to create tasks interactively:
+
+```bash
+hiddenbench create-task --output tasks/my_task.json
+```
+
+## CLI Commands
+
+```bash
+# Show configured tasks and data sources
+hiddenbench tasks
+hiddenbench tasks --verbose
+hiddenbench tasks --official-only
+
+# Run the benchmark
+hiddenbench run [OPTIONS]
+hiddenbench run --official-only
+hiddenbench run --custom-only
+
+# List available providers
+hiddenbench list-providers
+
+# Create a new task interactively
+hiddenbench create-task --output path/to/task.json
+
+# Initialize a new project
+hiddenbench init
+```
+
+## Output Reports
+
+### JSON Report
+
+Contains structured data including:
+- Complete configuration
+- All agent decisions (pre and post discussion)
+- Full discussion transcripts
+- Computed metrics
+
+### Markdown Report
+
+Human-readable report with:
+- Summary statistics
+- Per-task results and metrics
+- Complete discussion transcripts
+- Full Profile baseline comparisons
+
+## Metrics
+
+| Metric | Description |
+|--------|-------------|
+| Pre-Discussion Accuracy | Proportion correct before discussion (Yᵖʳᵉ) |
+| Post-Discussion Accuracy | Proportion correct after discussion (Yᵖᵒˢᵗ) |
+| Full Profile Accuracy | Accuracy with complete information (Yᶠᵘˡˡ) |
+| Information Integration Gain | Post - Pre accuracy (improvement from discussion) |
+| Collective Reasoning Gap | Full Profile - Post accuracy (room for improvement) |
+
+## Project Structure
+
+```
+hiddenbench/
+├── src/hiddenbench/
+│   ├── __init__.py
+│   ├── benchmark.py      # Core evaluation logic
+│   ├── cli.py            # Command-line interface
+│   ├── config.py         # Configuration management
+│   ├── prompts.py        # LLM prompt templates
+│   ├── report.py         # Report generation
+│   ├── task.py           # Task definitions
+│   └── providers/        # LLM provider plugins
+│       ├── __init__.py
+│       ├── base.py       # Provider interface
+│       ├── anthropic.py  # Anthropic/Claude
+│       ├── openai.py     # OpenAI/GPT
+│       ├── grok.py       # xAI/Grok
+│       ├── local.py      # Local Llama
+│       └── factory.py    # Provider factory
+├── data/
+│   └── hiddenbench_official/  # Official benchmark data (65 tasks)
+│       └── benchmark.json
+├── tasks/                # Custom task definitions
+├── reports/              # Output reports
+├── config.example.yaml   # Example configuration
+├── pyproject.toml        # Package configuration
+└── README.md
+```
+
+## License
+
+MIT License
+
+## Acknowledgments
+
+This implementation is based on the HiddenBench benchmark developed by Yuxuan Li, Aoi Naito, and Hirokazu Shirado. The official benchmark data is hosted on HuggingFace.
+
+### Data Source
+
+The official benchmark data (65 tasks) is sourced from:
+
+**HuggingFace Dataset:** [YuxuanLi1225/HiddenBench](https://huggingface.co/datasets/YuxuanLi1225/HiddenBench)
+
+This dataset is released under the MIT License and contains decision-making scenarios grounded in the Hidden Profile paradigm from social psychology research.
+
+## Citation
+
+If you use HiddenBench in your research, please cite the original paper:
+
+**Paper:** Yuxuan Li, Aoi Naito, and Hirokazu Shirado. "HiddenBench: Assessing Collective Reasoning in Multi-Agent LLMs via Hidden Profile Tasks." arXiv preprint arXiv:2505.11556, 2025.
+
+```bibtex
+@article{li2025hiddenbench,
+  title={HiddenBench: Assessing Collective Reasoning in Multi-Agent LLMs via Hidden Profile Tasks},
+  author={Li, Yuxuan and Naito, Aoi and Shirado, Hirokazu},
+  journal={arXiv preprint arXiv:2505.11556},
+  year={2025},
+  url={https://arxiv.org/abs/2505.11556},
+  doi={10.48550/arXiv.2505.11556}
+}
+```
+
+### HuggingFace Dataset Citation
+
+```bibtex
+@dataset{li2025hiddenbench_data,
+  title={HiddenBench Dataset},
+  author={Li, Yuxuan},
+  year={2025},
+  publisher={HuggingFace},
+  url={https://huggingface.co/datasets/YuxuanLi1225/HiddenBench}
+}
+```
