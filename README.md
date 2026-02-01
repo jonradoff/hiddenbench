@@ -261,6 +261,8 @@ hiddenbench/
 │       └── factory.py    # Provider factory
 ├── data/
 │   └── hiddenbench_official/  # Official benchmark data (65 tasks)
+│       ├── .gitattributes
+│       ├── README.md
 │       └── benchmark.json
 ├── tasks/                # Custom task definitions
 ├── reports/              # Output reports
@@ -283,7 +285,7 @@ The official benchmark data (65 tasks) is sourced from:
 
 **HuggingFace Dataset:** [YuxuanLi1225/HiddenBench](https://huggingface.co/datasets/YuxuanLi1225/HiddenBench)
 
-This dataset is released under the MIT License and contains decision-making scenarios grounded in the Hidden Profile paradigm from social psychology research.
+This dataset is released under the MIT License (as indicated in the dataset's metadata) and contains decision-making scenarios grounded in the Hidden Profile paradigm from social psychology research.
 
 ## Citation
 
