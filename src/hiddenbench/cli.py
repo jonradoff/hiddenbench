@@ -22,8 +22,54 @@ app = typer.Typer(
     name="hiddenbench",
     help="HiddenBench: Evaluate collective reasoning in multi-agent LLM systems",
     add_completion=False,
+    invoke_without_command=True,
 )
 console = Console()
+
+
+@app.callback()
+def main_callback(
+    ctx: typer.Context,
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        help="Show version and exit",
+    ),
+):
+    """
+    HiddenBench: Evaluate collective reasoning in multi-agent LLM systems.
+
+    A benchmark based on the Hidden Profile paradigm from social psychology,
+    where information is distributed across agents such that no single agent
+    can determine the correct answer alone.
+    """
+    if version:
+        console.print("hiddenbench version 0.1.0")
+        raise typer.Exit()
+
+    # If no command is given, show help
+    if ctx.invoked_subcommand is None:
+        console.print()
+        console.print("[bold blue]HiddenBench[/bold blue] - Multi-Agent LLM Collective Reasoning Benchmark")
+        console.print()
+        console.print("Based on the Hidden Profile paradigm from social psychology research.")
+        console.print()
+        console.print("[bold]Commands:[/bold]")
+        console.print("  [cyan]run[/cyan]             Run the benchmark evaluation")
+        console.print("  [cyan]tasks[/cyan]           Show configured tasks and data sources")
+        console.print("  [cyan]list-providers[/cyan]  List available LLM providers")
+        console.print("  [cyan]create-task[/cyan]     Create a new task interactively")
+        console.print("  [cyan]init[/cyan]            Initialize a new HiddenBench project")
+        console.print()
+        console.print("[bold]Quick Start:[/bold]")
+        console.print("  1. Configure API keys in [cyan]config.yaml[/cyan]")
+        console.print("  2. Run [cyan]hiddenbench tasks[/cyan] to verify data sources")
+        console.print("  3. Run [cyan]hiddenbench run[/cyan] to start evaluation")
+        console.print()
+        console.print("Use [cyan]hiddenbench --help[/cyan] for detailed options")
+        console.print("Use [cyan]hiddenbench COMMAND --help[/cyan] for command-specific help")
+        console.print()
 
 
 def _load_all_tasks(config: Config) -> list[Task]:
