@@ -11,9 +11,12 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from .config import Config
+
+# Progress callback type: (phase, current_step, total_steps, detail_message)
+ProgressCallback = Callable[[str, int, int, str], None]
 from .providers.base import LLMProvider, Message
 from .providers.factory import create_provider
 from .task import (
@@ -205,6 +208,7 @@ class HiddenBench:
         self,
         agents: list[AgentState],
         task: Task,
+        progress_callback: ProgressCallback | None = None,
     ) -> list[AgentDecision]:
         """
         Get pre-discussion decisions from all agents.
@@ -217,8 +221,12 @@ class HiddenBench:
             List of pre-discussion decisions.
         """
         decisions = []
+        total_agents = len(agents)
 
-        for agent in agents:
+        for i, agent in enumerate(agents):
+            if progress_callback:
+                progress_callback("pre_discussion", i + 1, total_agents, f"Agent {agent.agent_id + 1}")
+
             # Create temporary messages for pre-discussion decision
             messages = agent.messages.copy()
             messages.append(Message.user(format_pre_discussion_prompt(task.options)))
@@ -242,6 +250,7 @@ class HiddenBench:
         agents: list[AgentState],
         task: Task,
         num_rounds: int,
+        progress_callback: ProgressCallback | None = None,
     ) -> list[DiscussionMessage]:
         """
         Run the discussion phase.
@@ -256,9 +265,19 @@ class HiddenBench:
         """
         discussion_history: list[DiscussionMessage] = []
         num_agents = len(agents)
+        total_messages = num_rounds * num_agents
+        current_message = 0
 
         for round_num in range(num_rounds):
             for agent in agents:
+                current_message += 1
+                if progress_callback:
+                    progress_callback(
+                        "discussion",
+                        current_message,
+                        total_messages,
+                        f"Round {round_num + 1}/{num_rounds}, Agent {agent.agent_id + 1}"
+                    )
                 timestamp = datetime.now().isoformat()
 
                 # Determine the prompt based on position in discussion
@@ -295,6 +314,7 @@ class HiddenBench:
         agents: list[AgentState],
         task: Task,
         discussion_history: list[DiscussionMessage],
+        progress_callback: ProgressCallback | None = None,
     ) -> list[AgentDecision]:
         """
         Get post-discussion decisions from all agents.
@@ -308,6 +328,7 @@ class HiddenBench:
             List of post-discussion decisions.
         """
         decisions = []
+        total_agents = len(agents)
 
         # Format discussion for final decision prompt
         formatted_messages = [
@@ -319,7 +340,9 @@ class HiddenBench:
             for m in discussion_history
         ]
 
-        for agent in agents:
+        for i, agent in enumerate(agents):
+            if progress_callback:
+                progress_callback("post_discussion", i + 1, total_agents, f"Agent {agent.agent_id + 1}")
             # Add final decision prompt
             agent.add_message(Message.user(
                 format_final_decision_prompt(formatted_messages, task.options)
@@ -345,6 +368,7 @@ class HiddenBench:
         self,
         task: Task,
         num_agents: int,
+        progress_callback: ProgressCallback | None = None,
     ) -> list[AgentDecision]:
         """
         Run Full Profile baseline evaluation.
@@ -365,6 +389,8 @@ class HiddenBench:
         info_text = task.format_info_for_prompt(full_info)
 
         for agent_id in range(num_agents):
+            if progress_callback:
+                progress_callback("full_profile", agent_id + 1, num_agents, f"Agent {agent_id + 1}")
             messages = [
                 Message.system(SYSTEM_PROMPT),
                 Message.user(format_full_profile_prompt(
@@ -393,6 +419,7 @@ class HiddenBench:
         num_agents: int | None = None,
         num_rounds: int | None = None,
         run_full_profile: bool | None = None,
+        progress_callback: ProgressCallback | None = None,
     ) -> TaskResult:
         """
         Evaluate a single task.
@@ -402,6 +429,7 @@ class HiddenBench:
             num_agents: Number of agents (default from config).
             num_rounds: Number of discussion rounds (default from config).
             run_full_profile: Whether to run Full Profile baseline.
+            progress_callback: Optional callback for progress updates.
 
         Returns:
             TaskResult containing all evaluation data.
@@ -425,23 +453,34 @@ class HiddenBench:
             random.seed(self.config.benchmark.seed)
 
         # Initialize agents
+        if progress_callback:
+            progress_callback("init", 0, 1, "Initializing agents")
         agents = self._initialize_agents(task, num_agents)
 
         # Phase 1: Pre-discussion decisions
-        pre_decisions = self._get_pre_discussion_decisions(agents, task)
+        if progress_callback:
+            progress_callback("pre_discussion", 0, num_agents, "Starting pre-discussion phase")
+        pre_decisions = self._get_pre_discussion_decisions(agents, task, progress_callback)
 
         # Phase 2: Discussion
-        discussion_history = self._run_discussion(agents, task, num_rounds)
+        if progress_callback:
+            total_messages = num_rounds * num_agents
+            progress_callback("discussion", 0, total_messages, "Starting discussion phase")
+        discussion_history = self._run_discussion(agents, task, num_rounds, progress_callback)
 
         # Phase 3: Post-discussion decisions
+        if progress_callback:
+            progress_callback("post_discussion", 0, num_agents, "Starting post-discussion phase")
         post_decisions = self._get_post_discussion_decisions(
-            agents, task, discussion_history
+            agents, task, discussion_history, progress_callback
         )
 
         # Phase 4: Full Profile baseline (optional)
         full_profile_decisions = None
         if run_full_profile:
-            full_profile_decisions = self._run_full_profile(task, num_agents)
+            if progress_callback:
+                progress_callback("full_profile", 0, num_agents, "Starting Full Profile baseline")
+            full_profile_decisions = self._run_full_profile(task, num_agents, progress_callback)
 
         result = TaskResult(
             task=task,

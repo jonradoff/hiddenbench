@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Optional
 
 import typer
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.console import Console, Group
+from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn, TimeElapsedColumn
 from rich.table import Table
 from rich.panel import Panel
+from rich.live import Live
+from rich.text import Text
 
 from .benchmark import HiddenBench
 from .config import Config
@@ -244,36 +246,117 @@ def run(
         # Initialize benchmark
         bench = HiddenBench(config)
 
-        # Run evaluation
+        # Calculate total LLM calls for progress estimation
+        num_agents_cfg = config.benchmark.num_agents
+        num_rounds_cfg = config.benchmark.num_rounds
+        run_fp = config.benchmark.run_full_profile
+        calls_per_task = (
+            num_agents_cfg +                           # pre-discussion
+            num_rounds_cfg * num_agents_cfg +          # discussion
+            num_agents_cfg +                           # post-discussion
+            (num_agents_cfg if run_fp else 0)          # full profile
+        )
+        total_calls = len(tasks) * calls_per_task
+
+        console.print(f"[dim]Estimated LLM calls: {total_calls} ({calls_per_task} per task)[/dim]")
+        console.print()
+
+        # Run evaluation with rich progress display
         results = []
-        with Progress(
+
+        # Create progress display
+        overall_progress = Progress(
             SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
+            TextColumn("[bold blue]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
+            TimeElapsedColumn(),
             console=console,
-        ) as progress:
-            for i, task in enumerate(tasks, 1):
-                task_progress = progress.add_task(
-                    f"Evaluating task {i}/{len(tasks)}: {task.name}",
-                    total=None,
+        )
+
+        phase_progress = Progress(
+            SpinnerColumn(),
+            TextColumn("  {task.description}"),
+            BarColumn(bar_width=20),
+            TextColumn("[dim]{task.fields[detail]}[/dim]"),
+            console=console,
+        )
+
+        # Phase descriptions for display
+        phase_names = {
+            "init": "Initializing",
+            "pre_discussion": "Pre-discussion decisions",
+            "discussion": "Discussion phase",
+            "post_discussion": "Post-discussion decisions",
+            "full_profile": "Full Profile baseline",
+        }
+
+        with Live(Group(overall_progress, phase_progress), console=console, refresh_per_second=4):
+            overall_task = overall_progress.add_task(
+                f"Running benchmark (0/{len(tasks)} tasks)",
+                total=len(tasks),
+            )
+
+            phase_task = phase_progress.add_task(
+                "Preparing...",
+                total=100,
+                detail="",
+            )
+
+            for task_idx, task in enumerate(tasks):
+                # Update overall progress
+                overall_progress.update(
+                    overall_task,
+                    description=f"Task {task_idx + 1}/{len(tasks)}: {task.name[:40]}{'...' if len(task.name) > 40 else ''}",
                 )
 
+                # Create progress callback
+                def progress_callback(phase: str, current: int, total: int, detail: str):
+                    phase_name = phase_names.get(phase, phase)
+                    pct = (current / total * 100) if total > 0 else 0
+                    phase_progress.update(
+                        phase_task,
+                        description=f"{phase_name}",
+                        completed=pct,
+                        detail=detail,
+                    )
+
                 try:
-                    result = bench.evaluate_task(task)
+                    result = bench.evaluate_task(task, progress_callback=progress_callback)
                     results.append(result)
 
+                    # Show task result
+                    overall_progress.advance(overall_task)
+
                     if verbose:
-                        progress.print(
-                            f"  [dim]Pre:[/dim] {result.pre_accuracy:.0%}  "
-                            f"[dim]Post:[/dim] {result.post_accuracy:.0%}  "
-                            f"[dim]Gain:[/dim] {result.information_integration_gain:+.0%}"
+                        # Print detailed results for this task
+                        console.print(
+                            f"  [green]✓[/green] {task.name}: "
+                            f"Pre={result.pre_accuracy:.0%} "
+                            f"Post={result.post_accuracy:.0%} "
+                            f"Gain={result.information_integration_gain:+.0%}"
+                            + (f" FP={result.full_profile_accuracy:.0%}" if result.full_profile_accuracy is not None else "")
                         )
+                    else:
+                        # Brief status indicator
+                        gain = result.information_integration_gain
+                        if gain > 0:
+                            status = "[green]↑[/green]"
+                        elif gain < 0:
+                            status = "[red]↓[/red]"
+                        else:
+                            status = "[yellow]→[/yellow]"
+                        console.print(f"  {status} Task {task_idx + 1}: {result.post_accuracy:.0%} accuracy")
+
                 except Exception as e:
-                    console.print(f"[red]Error evaluating task {task.id}:[/red] {e}")
+                    console.print(f"  [red]✗[/red] Error on task {task.id}: {e}")
                     if verbose:
                         import traceback
                         traceback.print_exc()
+                    overall_progress.advance(overall_task)
 
-                progress.remove_task(task_progress)
+            # Mark completion
+            phase_progress.update(phase_task, description="Complete", completed=100, detail="")
 
         if not results:
             console.print("[red]No tasks completed successfully[/red]")
