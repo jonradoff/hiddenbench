@@ -2,6 +2,7 @@
 Command-line interface for HiddenBench.
 """
 
+import random
 import sys
 from pathlib import Path
 from typing import Optional
@@ -17,7 +18,7 @@ from rich.text import Text
 from .benchmark import HiddenBench
 from .config import Config
 from .providers.factory import get_available_providers
-from .report import generate_report
+from .report import generate_report, IncrementalReportWriter
 from .task import Task, TaskInfo, load_tasks_from_directory, get_task_summary
 
 app = typer.Typer(
@@ -27,6 +28,15 @@ app = typer.Typer(
     invoke_without_command=True,
 )
 console = Console()
+
+
+def _format_tokens(count: int) -> str:
+    """Format token count with K/M suffix for readability."""
+    if count >= 1_000_000:
+        return f"{count / 1_000_000:.1f}M"
+    elif count >= 1_000:
+        return f"{count / 1_000:.1f}K"
+    return str(count)
 
 
 @app.callback()
@@ -69,8 +79,20 @@ def main_callback(
         console.print("  2. Run [cyan]hiddenbench tasks[/cyan] to verify data sources")
         console.print("  3. Run [cyan]hiddenbench run[/cyan] to start evaluation")
         console.print()
-        console.print("Use [cyan]hiddenbench --help[/cyan] for detailed options")
-        console.print("Use [cyan]hiddenbench COMMAND --help[/cyan] for command-specific help")
+        console.print("[bold]Common Options (for 'run' command):[/bold]")
+        console.print("  [cyan]-n, --num-tasks[/cyan]    Number of tasks to run (default: 1)")
+        console.print("  [cyan]--all[/cyan]              Run all available tasks")
+        console.print("  [cyan]--task[/cyan]             Run a specific task by name")
+        console.print("  [cyan]-p, --provider[/cyan]     LLM provider (anthropic, openai, grok, local)")
+        console.print("  [cyan]-m, --model[/cyan]        Model to use")
+        console.print("  [cyan]-a, --agents[/cyan]       Number of agents (default: 4)")
+        console.print("  [cyan]-r, --rounds[/cyan]       Discussion rounds (default: 15)")
+        console.print("  [cyan]--no-early-stop[/cyan]    Run all rounds (don't stop on consensus)")
+        console.print("  [cyan]--no-full-profile[/cyan]  Skip Full Profile baseline")
+        console.print("  [cyan]--seed[/cyan]             Random seed for reproducibility")
+        console.print("  [cyan]-v, --verbose[/cyan]      Show detailed output")
+        console.print()
+        console.print("Use [cyan]hiddenbench run --help[/cyan] for all options")
         console.print()
 
 
@@ -142,7 +164,7 @@ def run(
         None,
         "--agents",
         "-a",
-        help="Number of agents (default: 3)",
+        help="Number of agents (default: 4)",
     ),
     num_rounds: Optional[int] = typer.Option(
         None,
@@ -164,6 +186,32 @@ def run(
         False,
         "--custom-only",
         help="Only use custom tasks",
+    ),
+    num_tasks: Optional[int] = typer.Option(
+        None,
+        "--num-tasks",
+        "-n",
+        help="Number of tasks to run (default: 1, use 0 or 'all' for all tasks)",
+    ),
+    all_tasks: bool = typer.Option(
+        False,
+        "--all",
+        help="Run all tasks (equivalent to --num-tasks 0)",
+    ),
+    task_name: Optional[str] = typer.Option(
+        None,
+        "--task",
+        help="Run a specific task by name (case-insensitive, partial match supported)",
+    ),
+    seed: Optional[int] = typer.Option(
+        None,
+        "--seed",
+        help="Random seed for task selection (for reproducibility)",
+    ),
+    no_early_stop: bool = typer.Option(
+        False,
+        "--no-early-stop",
+        help="Don't stop early when consensus is reached (run all rounds like original paper)",
     ),
     verbose: bool = typer.Option(
         False,
@@ -222,9 +270,9 @@ def run(
         console.print()
 
         # Load tasks
-        tasks = _load_all_tasks(config)
+        all_available_tasks = _load_all_tasks(config)
 
-        if not tasks:
+        if not all_available_tasks:
             console.print("[red]Error:[/red] No tasks found")
             console.print()
             console.print("Task sources checked:")
@@ -236,9 +284,64 @@ def run(
             console.print("Run [cyan]hiddenbench tasks[/cyan] to see available tasks")
             raise typer.Exit(1)
 
+        # Determine which tasks to run
+        total_available = len(all_available_tasks)
+
+        # Check if a specific task was requested
+        if task_name:
+            # Search for task by name (case-insensitive, partial match)
+            search_term = task_name.lower()
+            matching_tasks = [
+                t for t in all_available_tasks
+                if search_term in t.name.lower()
+            ]
+
+            if not matching_tasks:
+                console.print(f"[red]Error:[/red] No task found matching '{task_name}'")
+                console.print()
+                console.print("[dim]Available tasks:[/dim]")
+                for t in all_available_tasks[:10]:
+                    console.print(f"  - {t.name}")
+                if len(all_available_tasks) > 10:
+                    console.print(f"  ... and {len(all_available_tasks) - 10} more")
+                console.print()
+                console.print("Run [cyan]hiddenbench tasks --verbose[/cyan] to see all tasks")
+                raise typer.Exit(1)
+            elif len(matching_tasks) > 1:
+                console.print(f"[yellow]Multiple tasks match '{task_name}':[/yellow]")
+                for t in matching_tasks:
+                    console.print(f"  - {t.name}")
+                console.print()
+                console.print("[dim]Please provide a more specific name[/dim]")
+                raise typer.Exit(1)
+            else:
+                tasks = matching_tasks
+                console.print(f"[green]Running specific task:[/green] {tasks[0].name}")
+        elif all_tasks or num_tasks == 0:
+            # Run all tasks
+            tasks = all_available_tasks
+            console.print(f"[green]Running all {total_available} tasks[/green]")
+        elif num_tasks is None:
+            # Default: run 1 random task
+            tasks_to_run = 1
+            if seed is not None:
+                random.seed(seed)
+            tasks = random.sample(all_available_tasks, tasks_to_run)
+            console.print(f"[green]Selected {tasks_to_run} random task(s) from {total_available} available[/green]")
+            if seed is not None:
+                console.print(f"  [dim]Random seed: {seed}[/dim]")
+        else:
+            # Run specified number of tasks
+            tasks_to_run = min(num_tasks, total_available)
+            if seed is not None:
+                random.seed(seed)
+            tasks = random.sample(all_available_tasks, tasks_to_run)
+            console.print(f"[green]Selected {tasks_to_run} random task(s) from {total_available} available[/green]")
+            if seed is not None:
+                console.print(f"  [dim]Random seed: {seed}[/dim]")
+
         # Show task summary
-        summary = get_task_summary(tasks)
-        console.print(f"[green]Found {summary['total_tasks']} tasks[/green]")
+        summary = get_task_summary(all_available_tasks)
         for source, count in summary["sources"].items():
             console.print(f"  [dim]{source}:[/dim] {count}")
         console.print()
@@ -258,7 +361,53 @@ def run(
         )
         total_calls = len(tasks) * calls_per_task
 
+        # Estimate tokens using provider-specific parameters
+        # The key insight: discussion context grows with each message
+        est_params = config.get_token_estimation_params()
+        base_input = est_params["est_base_input_tokens"]
+        output_per_call = est_params["est_output_tokens"]
+        context_growth = est_params["est_context_growth"]
+
+        def estimate_task_tokens() -> tuple[int, int]:
+            """Estimate input and output tokens for one task."""
+            est_input = 0
+            est_output = 0
+
+            # Pre-discussion: each agent gets base input, produces output
+            est_input += num_agents_cfg * base_input
+            est_output += num_agents_cfg * output_per_call
+
+            # Discussion: context grows as messages accumulate
+            # Each message adds ~context_growth tokens to subsequent calls
+            discussion_calls = num_rounds_cfg * num_agents_cfg
+            for msg_idx in range(discussion_calls):
+                # Base input + accumulated context from prior messages
+                accumulated_context = msg_idx * context_growth
+                est_input += base_input + accumulated_context
+                est_output += output_per_call
+
+            # Post-discussion: full context + base input
+            full_discussion_context = discussion_calls * context_growth
+            est_input += num_agents_cfg * (base_input + full_discussion_context)
+            est_output += num_agents_cfg * output_per_call
+
+            # Full profile (if enabled): just base input, no discussion context
+            if run_fp:
+                est_input += num_agents_cfg * base_input
+                est_output += num_agents_cfg * output_per_call
+
+            return est_input, est_output
+
+        est_input_per_task, est_output_per_task = estimate_task_tokens()
+        est_total_input = len(tasks) * est_input_per_task
+        est_total_output = len(tasks) * est_output_per_task
+        est_total_tokens = est_total_input + est_total_output
+
         console.print(f"[dim]Estimated LLM calls: {total_calls} ({calls_per_task} per task)[/dim]")
+        if no_early_stop:
+            console.print(f"[dim]Estimated tokens: ~{_format_tokens(est_total_tokens)} (in: ~{_format_tokens(est_total_input)}, out: ~{_format_tokens(est_total_output)})[/dim]")
+        else:
+            console.print(f"[dim]Estimated max tokens: ~{_format_tokens(est_total_tokens)} (in: ~{_format_tokens(est_total_input)}, out: ~{_format_tokens(est_total_output)}) if all rounds run[/dim]")
         console.print()
 
         # Run evaluation with rich progress display
@@ -282,6 +431,16 @@ def run(
             console=console,
         )
 
+        token_progress = Progress(
+            TextColumn("  [cyan]Tokens:[/cyan] {task.fields[tokens]}"),
+            console=console,
+        )
+
+        status_progress = Progress(
+            TextColumn("  {task.fields[status]}"),
+            console=console,
+        )
+
         # Phase descriptions for display
         phase_names = {
             "init": "Initializing",
@@ -291,78 +450,7 @@ def run(
             "full_profile": "Full Profile baseline",
         }
 
-        with Live(Group(overall_progress, phase_progress), console=console, refresh_per_second=4):
-            overall_task = overall_progress.add_task(
-                f"Running benchmark (0/{len(tasks)} tasks)",
-                total=len(tasks),
-            )
-
-            phase_task = phase_progress.add_task(
-                "Preparing...",
-                total=100,
-                detail="",
-            )
-
-            for task_idx, task in enumerate(tasks):
-                # Update overall progress
-                overall_progress.update(
-                    overall_task,
-                    description=f"Task {task_idx + 1}/{len(tasks)}: {task.name[:40]}{'...' if len(task.name) > 40 else ''}",
-                )
-
-                # Create progress callback
-                def progress_callback(phase: str, current: int, total: int, detail: str):
-                    phase_name = phase_names.get(phase, phase)
-                    pct = (current / total * 100) if total > 0 else 0
-                    phase_progress.update(
-                        phase_task,
-                        description=f"{phase_name}",
-                        completed=pct,
-                        detail=detail,
-                    )
-
-                try:
-                    result = bench.evaluate_task(task, progress_callback=progress_callback)
-                    results.append(result)
-
-                    # Show task result
-                    overall_progress.advance(overall_task)
-
-                    if verbose:
-                        # Print detailed results for this task
-                        console.print(
-                            f"  [green]✓[/green] {task.name}: "
-                            f"Pre={result.pre_accuracy:.0%} "
-                            f"Post={result.post_accuracy:.0%} "
-                            f"Gain={result.information_integration_gain:+.0%}"
-                            + (f" FP={result.full_profile_accuracy:.0%}" if result.full_profile_accuracy is not None else "")
-                        )
-                    else:
-                        # Brief status indicator
-                        gain = result.information_integration_gain
-                        if gain > 0:
-                            status = "[green]↑[/green]"
-                        elif gain < 0:
-                            status = "[red]↓[/red]"
-                        else:
-                            status = "[yellow]→[/yellow]"
-                        console.print(f"  {status} Task {task_idx + 1}: {result.post_accuracy:.0%} accuracy")
-
-                except Exception as e:
-                    console.print(f"  [red]✗[/red] Error on task {task.id}: {e}")
-                    if verbose:
-                        import traceback
-                        traceback.print_exc()
-                    overall_progress.advance(overall_task)
-
-            # Mark completion
-            phase_progress.update(phase_task, description="Complete", completed=100, detail="")
-
-        if not results:
-            console.print("[red]No tasks completed successfully[/red]")
-            raise typer.Exit(1)
-
-        # Generate report
+        # Initialize incremental report writer
         report_config = {
             "provider": config.benchmark.provider,
             "model": config.benchmark.model or "default",
@@ -374,13 +462,139 @@ def run(
                 "official_data": config.benchmark.use_official_data,
                 "custom_tasks": config.benchmark.use_custom_tasks,
             },
+            "tasks_selected": len(tasks),
+            "tasks_available": total_available,
         }
-
-        json_path, md_path = generate_report(
-            results=results,
+        report_writer = IncrementalReportWriter(
             config=report_config,
             output_dir=config.benchmark.reports_dir,
         )
+
+        with Live(Group(overall_progress, phase_progress, token_progress, status_progress), console=console, refresh_per_second=4):
+            overall_task = overall_progress.add_task(
+                f"Running benchmark (0/{len(tasks)} tasks)",
+                total=len(tasks),
+            )
+
+            phase_task = phase_progress.add_task(
+                "Preparing...",
+                total=100,
+                detail="",
+            )
+
+            token_task = token_progress.add_task(
+                "Tokens",
+                total=100,
+                tokens="0 (input: 0, output: 0)",
+            )
+
+            status_task = status_progress.add_task(
+                "Status",
+                total=100,
+                status="",
+            )
+
+            # Create status callback for rate limiting messages
+            def status_callback(status_type: str, message: str):
+                if status_type == "rate_limit":
+                    status_progress.update(status_task, status=f"[yellow]⏳ {message}[/yellow]")
+                elif status_type == "retry":
+                    status_progress.update(status_task, status=f"[yellow]🔄 {message}[/yellow]")
+                else:
+                    status_progress.update(status_task, status=f"[dim]{message}[/dim]")
+
+            # Set up status callback on benchmark
+            bench.set_status_callback(status_callback)
+
+            for task_idx, task in enumerate(tasks):
+                # Clear status message for new task
+                status_progress.update(status_task, status="")
+
+                # Update overall progress
+                overall_progress.update(
+                    overall_task,
+                    description=f"Task {task_idx + 1}/{len(tasks)}: {task.name[:40]}{'...' if len(task.name) > 40 else ''}",
+                )
+
+                # Create progress callback
+                def progress_callback(phase: str, current: int, total: int, detail: str, tokens: dict[str, int]):
+                    phase_name = phase_names.get(phase, phase)
+                    pct = (current / total * 100) if total > 0 else 0
+                    phase_progress.update(
+                        phase_task,
+                        description=f"{phase_name}",
+                        completed=pct,
+                        detail=detail,
+                    )
+                    # Update token display
+                    token_progress.update(
+                        token_task,
+                        tokens=f"{_format_tokens(tokens['total'])} (in: {_format_tokens(tokens['input'])}, out: {_format_tokens(tokens['output'])})",
+                    )
+
+                try:
+                    result = bench.evaluate_task(
+                        task,
+                        progress_callback=progress_callback,
+                        early_stop_on_consensus=not no_early_stop,
+                    )
+                    results.append(result)
+
+                    # Save result incrementally
+                    report_writer.add_result(result)
+
+                    # Show task result
+                    overall_progress.advance(overall_task)
+
+                    # Build consensus info string
+                    consensus_info = ""
+                    if result.consensus_round is not None:
+                        consensus_info = f" Consensus=R{result.consensus_round + 1}"
+                        if result.stopped_early:
+                            consensus_info += " (stopped)"
+                    else:
+                        consensus_info = f" Rounds={result.total_rounds}"
+
+                    if verbose:
+                        # Print detailed results for this task
+                        console.print(
+                            f"  [green]✓[/green] {task.name}: "
+                            f"Pre={result.pre_accuracy:.0%} "
+                            f"Post={result.post_accuracy:.0%} "
+                            f"Gain={result.information_integration_gain:+.0%}"
+                            + (f" FP={result.full_profile_accuracy:.0%}" if result.full_profile_accuracy is not None else "")
+                            + consensus_info
+                        )
+                    else:
+                        # Brief status indicator
+                        gain = result.information_integration_gain
+                        if gain > 0:
+                            status = "[green]↑[/green]"
+                        elif gain < 0:
+                            status = "[red]↓[/red]"
+                        else:
+                            status = "[yellow]→[/yellow]"
+                        console.print(f"  {status} Task {task_idx + 1}: {result.post_accuracy:.0%} accuracy{consensus_info}")
+
+                except Exception as e:
+                    console.print(f"  [red]✗[/red] Error on task {task.id}: {e}")
+                    if verbose:
+                        import traceback
+                        traceback.print_exc()
+                    overall_progress.advance(overall_task)
+
+            # Mark completion
+            phase_progress.update(phase_task, description="Complete", completed=100, detail="")
+            status_progress.update(status_task, status="")
+            final_tokens = bench.get_token_usage()
+
+        if not results:
+            console.print("[red]No tasks completed successfully[/red]")
+            console.print(f"[dim]Partial report saved to: {report_writer.json_path}[/dim]")
+            raise typer.Exit(1)
+
+        # Finalize the incremental report
+        json_path, md_path = report_writer.finalize(token_usage=final_tokens)
 
         # Display summary
         console.print()
@@ -405,6 +619,23 @@ def run(
         if fp_results:
             avg_fp = sum(r.full_profile_accuracy for r in fp_results) / len(fp_results)
             table.add_row("Full Profile Accuracy", f"{avg_fp:.1%}")
+
+        # Consensus statistics
+        consensus_results = [r for r in results if r.consensus_round is not None]
+        if consensus_results:
+            avg_consensus_round = sum(r.consensus_round + 1 for r in consensus_results) / len(consensus_results)
+            table.add_row("", "")  # Spacer row
+            table.add_row("Tasks with Consensus", f"{len(consensus_results)}/{len(results)}")
+            table.add_row("Avg Consensus Round", f"{avg_consensus_round:.1f}")
+            early_stopped = sum(1 for r in results if r.stopped_early)
+            if early_stopped > 0:
+                table.add_row("Tasks Stopped Early", str(early_stopped))
+
+        # Token usage
+        table.add_row("", "")  # Spacer row
+        table.add_row("Total Tokens", f"{final_tokens['total']:,}")
+        table.add_row("  Input Tokens", f"{final_tokens['input']:,}")
+        table.add_row("  Output Tokens", f"{final_tokens['output']:,}")
 
         console.print(table)
         console.print()

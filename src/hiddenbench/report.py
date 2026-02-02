@@ -171,7 +171,28 @@ class BenchmarkReport:
             if result.full_profile_accuracy is not None:
                 lines.append(f"| Full Profile Accuracy | {result.full_profile_accuracy:.2%} |")
             lines.append(f"| Information Gain | {result.information_integration_gain:+.2%} |")
+            lines.append(f"| Discussion Rounds | {result.total_rounds} |")
+            if result.consensus_round is not None:
+                lines.append(f"| Consensus Reached | Round {result.consensus_round + 1} |")
+            else:
+                lines.append(f"| Consensus Reached | No |")
+            if result.stopped_early:
+                lines.append(f"| Early Stop | Yes |")
             lines.append("")
+
+            # Initial Prompts (show only for first agent in detail, summarize others)
+            if result.agent_initial_prompts:
+                lines.append("#### Initial Prompts")
+                lines.append("")
+                lines.append("*The complete prompt given to Agent 1 at the start of the task:*")
+                lines.append("")
+                lines.append("```")
+                lines.append(result.agent_initial_prompts[0])
+                lines.append("```")
+                lines.append("")
+                if len(result.agent_initial_prompts) > 1:
+                    lines.append(f"*Agents 2-{len(result.agent_initial_prompts)} received the same system prompt and scenario, but with different information sets (their unique hidden facts).*")
+                    lines.append("")
 
             # Pre-discussion decisions
             lines.append("#### Pre-Discussion Decisions")
@@ -185,12 +206,21 @@ class BenchmarkReport:
             # Discussion transcript
             lines.append("#### Discussion Transcript")
             lines.append("")
+            if result.consensus_round is not None:
+                consensus_info = f" (consensus reached in round {result.consensus_round + 1})"
+                if result.stopped_early:
+                    consensus_info += " - stopped early"
+                lines.append(f"*{result.total_rounds} rounds completed{consensus_info}*")
+                lines.append("")
 
             current_round = -1
             for msg in result.discussion_history:
                 if msg.round_num != current_round:
                     current_round = msg.round_num
-                    lines.append(f"**--- Round {current_round + 1} ---**")
+                    round_label = f"**--- Round {current_round + 1} ---**"
+                    if result.consensus_round is not None and current_round == result.consensus_round:
+                        round_label += " *(consensus reached)*"
+                    lines.append(round_label)
                     lines.append("")
 
                 lines.append(f"**Agent {msg.agent_id + 1}:**")
@@ -233,6 +263,88 @@ class BenchmarkReport:
         return "\n".join(lines)
 
 
+class IncrementalReportWriter:
+    """
+    Writes reports incrementally as tasks complete.
+
+    This allows partial results to be saved even if the benchmark
+    is interrupted or fails partway through.
+    """
+
+    def __init__(
+        self,
+        config: dict[str, Any],
+        output_dir: str | Path,
+        report_name: str | None = None,
+    ):
+        """
+        Initialize the incremental report writer.
+
+        Args:
+            config: Configuration used for the benchmark.
+            output_dir: Directory to save reports.
+            report_name: Base name for report files.
+        """
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+
+        self.timestamp = datetime.now()
+        if report_name is None:
+            report_name = f"hiddenbench_{self.timestamp.strftime('%Y%m%d_%H%M%S')}"
+
+        self.report_name = report_name
+        self.config = config
+        self.metadata = {
+            "timestamp": self.timestamp.isoformat(),
+            "version": "0.1.0",
+            "status": "in_progress",
+        }
+
+        self.results: list[TaskResult] = []
+        self.json_path = self.output_dir / f"{report_name}.json"
+        self.md_path = self.output_dir / f"{report_name}.md"
+
+        # Write initial empty report
+        self._write_reports()
+
+    def add_result(self, result: TaskResult) -> None:
+        """
+        Add a task result and update the report files.
+
+        Args:
+            result: The completed task result.
+        """
+        self.results.append(result)
+        self._write_reports()
+
+    def finalize(self, token_usage: dict[str, int] | None = None) -> tuple[Path, Path]:
+        """
+        Mark the report as complete and write final version.
+
+        Args:
+            token_usage: Optional token usage statistics to include.
+
+        Returns:
+            Tuple of (json_path, markdown_path).
+        """
+        self.metadata["status"] = "complete"
+        self.metadata["completed_at"] = datetime.now().isoformat()
+        if token_usage:
+            self.config["token_usage"] = token_usage
+        self._write_reports()
+        return self.json_path, self.md_path
+
+    def _write_reports(self) -> None:
+        """Write both JSON and Markdown reports with current results."""
+        report = BenchmarkReport(
+            results=self.results,
+            config=self.config,
+            metadata=self.metadata,
+        )
+        report.save_json(self.json_path)
+        report.save_markdown(self.md_path)
+
+
 def generate_report(
     results: list[TaskResult],
     config: dict[str, Any],
@@ -261,6 +373,7 @@ def generate_report(
     metadata = {
         "timestamp": timestamp.isoformat(),
         "version": "0.1.0",
+        "status": "complete",
     }
 
     report = BenchmarkReport(

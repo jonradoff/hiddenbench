@@ -309,6 +309,10 @@ class TaskResult:
         post_discussion_decisions: Decisions after discussion.
         discussion_history: All messages from the discussion.
         full_profile_decisions: Decisions with full information (baseline).
+        consensus_round: Round when unanimous consensus was first reached (None if never).
+        stopped_early: Whether the discussion stopped early due to consensus.
+        total_rounds: Total rounds that were actually run.
+        agent_initial_prompts: Initial scenario prompts shown to each agent.
         pre_accuracy: Pre-discussion accuracy (average rule).
         post_accuracy: Post-discussion accuracy (average rule).
         full_profile_accuracy: Full Profile accuracy (baseline).
@@ -320,6 +324,10 @@ class TaskResult:
     post_discussion_decisions: list[AgentDecision]
     discussion_history: list[DiscussionMessage]
     full_profile_decisions: list[AgentDecision] | None = None
+    consensus_round: int | None = None  # Round when consensus was first reached (0-indexed)
+    stopped_early: bool = False  # Whether discussion stopped early due to consensus
+    total_rounds: int = 0  # Total rounds actually run
+    agent_initial_prompts: list[str] | None = None  # Initial prompts per agent
 
     @property
     def pre_accuracy(self) -> float:
@@ -384,6 +392,10 @@ class TaskResult:
                 [d.to_dict() for d in self.full_profile_decisions]
                 if self.full_profile_decisions else None
             ),
+            "consensus_round": self.consensus_round,
+            "stopped_early": self.stopped_early,
+            "total_rounds": self.total_rounds,
+            "agent_initial_prompts": self.agent_initial_prompts,
             "metrics": {
                 "pre_accuracy": self.pre_accuracy,
                 "post_accuracy": self.post_accuracy,

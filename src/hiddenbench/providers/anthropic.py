@@ -16,12 +16,16 @@ class AnthropicProvider(LLMProvider):
     Requires the 'anthropic' package to be installed.
     """
 
+    # Current models (Claude 4.x family)
     AVAILABLE_MODELS = [
-        "claude-3-opus-20240229",
-        "claude-3-sonnet-20240229",
-        "claude-3-haiku-20240307",
-        "claude-3-5-sonnet-20241022",
-        "claude-3-5-haiku-20241022",
+        "claude-opus-4-5-20251101",
+        "claude-sonnet-4-5-20250929",
+        "claude-haiku-4-5-20251001",
+        # Legacy models (still available)
+        "claude-opus-4-1-20250805",
+        "claude-sonnet-4-20250514",
+        "claude-opus-4-20250514",
+        "claude-3-haiku-20240307",  # Training cutoff: Aug 2023 (predates HiddenBench paper)
     ]
 
     def __init__(self, config: dict[str, Any]):
@@ -98,7 +102,7 @@ class AnthropicProvider(LLMProvider):
             Response object containing the generated text.
         """
         client = self._get_client()
-        model = model or self._model or "claude-3-5-sonnet-20241022"
+        model = model or self._model or "claude-sonnet-4-5-20250929"
 
         # Extract system message if present
         system_content = None

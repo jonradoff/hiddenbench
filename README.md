@@ -16,9 +16,13 @@ HiddenBench assesses whether groups of language models can successfully integrat
 ### Evaluation Protocol
 
 1. **Pre-discussion Phase**: Each agent makes a decision based only on their individual information
-2. **Discussion Phase**: Agents exchange messages over multiple rounds
+2. **Discussion Phase**: Agents exchange messages over multiple rounds (stops early when consensus is reached)
 3. **Post-discussion Phase**: Each agent makes a final decision after the discussion
 4. **Full Profile Baseline**: Each agent receives ALL information to establish an upper bound
+
+### Consensus Detection
+
+During discussion, HiddenBench automatically detects when all agents have reached unanimous agreement on an answer. By default, the discussion stops early once consensus is reached, saving tokens and time. This behavior can be disabled with `--no-early-stop` to match the original paper's methodology of always running all 15 rounds.
 
 ## Installation
 
@@ -86,6 +90,9 @@ hiddenbench run --custom-only
 
 # Run with custom options
 hiddenbench run --agents 3 --rounds 15 --verbose
+
+# Run all rounds without early stopping (like the original paper)
+hiddenbench run --no-early-stop
 ```
 
 ### 5. View Results
@@ -127,7 +134,7 @@ Edit `config.yaml` to customize the benchmark. See `config.example.yaml` for det
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `num_agents` | 3 | Number of agents in each scenario |
+| `num_agents` | 4 | Number of agents in each scenario (matches original paper) |
 | `num_rounds` | 15 | Number of discussion rounds |
 | `temperature` | 0.7 | LLM sampling temperature |
 | `run_full_profile` | true | Run Full Profile baseline |
@@ -222,6 +229,7 @@ hiddenbench tasks --official-only
 hiddenbench run [OPTIONS]
 hiddenbench run --official-only
 hiddenbench run --custom-only
+hiddenbench run --no-early-stop  # Run all rounds (like original paper)
 
 # List available providers
 hiddenbench list-providers
@@ -233,23 +241,117 @@ hiddenbench create-task --output path/to/task.json
 hiddenbench init
 ```
 
+### Run Command Options
+
+| Option | Description |
+|--------|-------------|
+| `--config`, `-c` | Path to configuration file |
+| `--provider`, `-p` | LLM provider (anthropic, openai, grok, local) |
+| `--model`, `-m` | Model to use |
+| `--agents`, `-a` | Number of agents (default: 4) |
+| `--rounds`, `-r` | Number of discussion rounds (default: 15) |
+| `--num-tasks`, `-n` | Number of tasks to run (default: 1) |
+| `--all` | Run all available tasks |
+| `--seed` | Random seed for task selection |
+| `--no-early-stop` | Don't stop when consensus is reached |
+| `--no-full-profile` | Skip Full Profile baseline |
+| `--official-only` | Only run official HiddenBench tasks |
+| `--custom-only` | Only run custom tasks |
+| `--verbose`, `-v` | Show detailed output |
+
 ## Output Reports
 
-### JSON Report
+Reports are automatically saved to the `reports/` directory after each benchmark run. Both JSON and Markdown formats are generated with matching filenames.
 
-Contains structured data including:
-- Complete configuration
-- All agent decisions (pre and post discussion)
-- Full discussion transcripts
-- Computed metrics
+### Example Report
 
-### Markdown Report
+See [`reports/results-opus-4.5.md`](reports/results-opus-4.5.md) for a complete example report from running Claude Opus 4.5 on all 63 official tasks. Key results from this run:
 
-Human-readable report with:
-- Summary statistics
-- Per-task results and metrics
-- Complete discussion transcripts
-- Full Profile baseline comparisons
+| Metric | Value |
+|--------|-------|
+| Pre-Discussion Accuracy | 13.1% |
+| Post-Discussion Accuracy | 89.3% |
+| Full Profile Accuracy | 95.6% |
+| Information Integration Gain | +76.2% |
+| Tasks with Consensus | 56/63 |
+| Avg Consensus Round | 3.7 |
+
+### JSON Report Format
+
+The JSON report (`results-*.json`) contains structured data for programmatic analysis:
+
+```json
+{
+  "metadata": {
+    "timestamp": "2026-02-01T14:54:27.133367",
+    "version": "0.1.0",
+    "status": "complete",
+    "completed_at": "2026-02-01T17:22:25.623706"
+  },
+  "config": {
+    "provider": "anthropic",
+    "model": "claude-opus-4-5-20251101",
+    "num_agents": 4,
+    "num_rounds": 15,
+    "temperature": 0.7,
+    "run_full_profile": true,
+    "token_usage": {
+      "input": 8996525,
+      "output": 250424,
+      "total": 9246949
+    }
+  },
+  "summary": {
+    "num_tasks": 63,
+    "average_pre_accuracy": 0.131,
+    "average_post_accuracy": 0.893,
+    "average_full_profile_accuracy": 0.956,
+    "average_information_gain": 0.762
+  },
+  "results": [
+    {
+      "task": { "id": "1", "name": "task_name", ... },
+      "pre_discussion_decisions": [...],
+      "post_discussion_decisions": [...],
+      "discussion_history": [...],
+      "full_profile_decisions": [...],
+      "consensus_round": 3,
+      "stopped_early": true,
+      "metrics": { ... }
+    }
+  ]
+}
+```
+
+**Key sections:**
+- `metadata`: Timestamp, version, and completion status
+- `config`: Full benchmark configuration including token usage
+- `summary`: Aggregate metrics across all tasks
+- `results`: Per-task results including:
+  - Task definition (scenario, options, correct answer)
+  - Pre-discussion decisions with rationales
+  - Full discussion transcript (all rounds, all agents)
+  - Post-discussion decisions with rationales
+  - Full Profile baseline decisions (if enabled)
+  - Consensus detection results
+  - Initial prompts shown to each agent
+
+### Markdown Report Format
+
+The Markdown report (`results-*.md`) is human-readable and includes:
+
+- **Summary table**: Aggregate metrics at a glance
+- **Per-task sections** with:
+  - Scenario description
+  - Correct answer
+  - Metrics table (pre/post accuracy, consensus round, etc.)
+  - Initial prompts (showing what each agent saw)
+  - Pre-discussion decisions (each agent's initial vote and rationale)
+  - Discussion transcript (organized by round, showing all agent messages)
+  - Post-discussion decisions (final votes after discussion)
+  - Full Profile results (baseline with complete information)
+
+The Markdown format is ideal for reviewing individual task results, understanding agent reasoning, and identifying patterns in successful vs. failed information integration.
 
 ## Metrics
 
@@ -260,6 +362,8 @@ Human-readable report with:
 | Full Profile Accuracy | Accuracy with complete information (Yᶠᵘˡˡ) |
 | Information Integration Gain | Post - Pre accuracy (improvement from discussion) |
 | Collective Reasoning Gap | Full Profile - Post accuracy (room for improvement) |
+| Consensus Round | Round number when all agents first agreed (if applicable) |
+| Tasks with Consensus | Number of tasks where unanimous agreement was reached |
 
 ## Project Structure
 

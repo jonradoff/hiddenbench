@@ -21,13 +21,30 @@ providers:
   # Get your API key from: https://console.anthropic.com/
   anthropic:
     api_key: "your-anthropic-api-key-here"
-    # Available models: claude-3-opus-20240229, claude-3-sonnet-20240229,
-    #                   claude-3-haiku-20240307, claude-3-5-sonnet-20241022
-    default_model: "claude-3-5-sonnet-20241022"
+    #
+    # Current models (Claude 4.x family):
+    #   - claude-opus-4-5-20251101    (Most capable, highest cost)
+    #   - claude-sonnet-4-5-20250929  (Best balance of capability and cost)
+    #   - claude-haiku-4-5-20251001   (Fastest, lowest cost)
+    #
+    # Legacy models (still available):
+    #   - claude-3-haiku-20240307     (Training cutoff: Aug 2023 - predates HiddenBench paper)
+    #
+    # Note: Claude 3.5 Sonnet and Claude 3.7 Sonnet have been retired.
+    # For reproducing results with a model that predates the HiddenBench paper
+    # (published May 2025), use claude-3-haiku-20240307 which has a training
+    # data cutoff of August 2023.
+    #
+    default_model: "claude-sonnet-4-5-20250929"
     # Optional: Override the base URL (for proxies or custom endpoints)
     # base_url: "https://api.anthropic.com"
     # Optional: Request timeout in seconds
     # timeout: 60
+    # Token estimation parameters (used to estimate costs before running)
+    # These are calibrated for Claude models based on actual usage (~662K in, ~4K out per task)
+    est_base_input_tokens: 1500    # Base scenario + system prompt per call
+    est_output_tokens: 60          # Average output tokens per response
+    est_context_growth: 280        # Tokens added to context per discussion message
 
   # --------------------------------------------------------------------------
   # OpenAI (GPT models)
@@ -43,6 +60,10 @@ providers:
     # base_url: "https://api.openai.com/v1"
     # Optional: Request timeout in seconds
     # timeout: 60
+    # Token estimation parameters (adjust based on observed usage)
+    est_base_input_tokens: 1500    # GPT models tend to have more compact prompts
+    est_output_tokens: 80          # Average output tokens per response
+    est_context_growth: 300        # Tokens added per discussion message
 
   # --------------------------------------------------------------------------
   # Grok (xAI models)
@@ -56,6 +77,10 @@ providers:
     # base_url: "https://api.x.ai/v1"
     # Optional: Request timeout in seconds
     # timeout: 60
+    # Token estimation parameters (adjust based on observed usage)
+    est_base_input_tokens: 1500    # Base scenario + system prompt per call
+    est_output_tokens: 80          # Average output tokens per response
+    est_context_growth: 300        # Tokens added per discussion message
 
   # --------------------------------------------------------------------------
   # Local Llama (via llama-cpp-python)
@@ -86,6 +111,10 @@ providers:
     n_threads: 0
     # Optional: Verbose logging from llama.cpp
     # verbose: false
+    # Token estimation (local models vary widely, these are conservative defaults)
+    est_base_input_tokens: 1000
+    est_output_tokens: 100
+    est_context_growth: 250
 
 # ============================================================================
 # BENCHMARK CONFIGURATION
@@ -98,10 +127,10 @@ benchmark:
 
   # Which model to use (overrides the provider's default_model)
   # Leave commented to use the provider's default
-  # model: "claude-3-5-sonnet-20241022"
+  # model: "claude-sonnet-4-5-20250929"
 
-  # Number of agents in each Hidden Profile scenario (default: 3)
-  num_agents: 3
+  # Number of agents in each Hidden Profile scenario (default: 4, as per paper)
+  num_agents: 4
 
   # Number of discussion rounds (default: 15, as per paper)
   num_rounds: 15

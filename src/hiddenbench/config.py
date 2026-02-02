@@ -17,6 +17,11 @@ class ProviderConfig:
     default_model: str = ""
     base_url: str | None = None
     timeout: float | None = None
+    # Token estimation parameters for this provider
+    # These help estimate total token usage before running the benchmark
+    est_base_input_tokens: int = 800  # Base input tokens per call (scenario + prompt)
+    est_output_tokens: int = 250  # Average output tokens per response
+    est_context_growth: int = 300  # Tokens added to context per discussion message
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,7 +53,7 @@ class BenchmarkConfig:
     """Configuration for benchmark execution."""
     provider: str = "anthropic"
     model: str | None = None
-    num_agents: int = 3
+    num_agents: int = 4
     num_rounds: int = 15
     temperature: float = 0.7
     max_tokens: int = 500
@@ -139,14 +144,22 @@ class Config:
         if "providers" in data:
             for name, pconfig in data["providers"].items():
                 if pconfig:
+                    # Known fields that shouldn't go into extra
+                    known_fields = {
+                        "api_key", "default_model", "base_url", "timeout",
+                        "est_base_input_tokens", "est_output_tokens", "est_context_growth"
+                    }
                     self.providers[name] = ProviderConfig(
                         api_key=pconfig.get("api_key", ""),
                         default_model=pconfig.get("default_model", ""),
                         base_url=pconfig.get("base_url"),
                         timeout=pconfig.get("timeout"),
+                        est_base_input_tokens=pconfig.get("est_base_input_tokens", 800),
+                        est_output_tokens=pconfig.get("est_output_tokens", 250),
+                        est_context_growth=pconfig.get("est_context_growth", 300),
                         extra={
                             k: v for k, v in pconfig.items()
-                            if k not in ["api_key", "default_model", "base_url", "timeout"]
+                            if k not in known_fields
                         },
                     )
 
@@ -224,6 +237,35 @@ class Config:
             )
 
         return self.providers[provider_name].to_dict()
+
+    def get_token_estimation_params(self, provider_name: str | None = None) -> dict[str, int]:
+        """
+        Get token estimation parameters for a provider.
+
+        Args:
+            provider_name: Name of the provider. If None, uses benchmark provider.
+
+        Returns:
+            Dictionary with est_base_input_tokens, est_output_tokens, est_context_growth.
+        """
+        provider_name = provider_name or self.benchmark.provider
+
+        # Default values (conservative estimates)
+        defaults = {
+            "est_base_input_tokens": 800,
+            "est_output_tokens": 250,
+            "est_context_growth": 300,
+        }
+
+        if provider_name in self.providers:
+            pconfig = self.providers[provider_name]
+            return {
+                "est_base_input_tokens": pconfig.est_base_input_tokens,
+                "est_output_tokens": pconfig.est_output_tokens,
+                "est_context_growth": pconfig.est_context_growth,
+            }
+
+        return defaults
 
     def validate(self) -> bool:
         """
